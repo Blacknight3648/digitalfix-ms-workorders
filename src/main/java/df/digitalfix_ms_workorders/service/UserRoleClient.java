@@ -10,9 +10,12 @@ import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 // Resuelve el rol de negocio del usuario (ADMIN, SUPERVISOR, TECNICO, CLIENTE)
 // consultando a ms-user, que es dueño de USUARIOS/ROLES. Equivale a cargar los
@@ -72,6 +75,37 @@ public class UserRoleClient {
     // Al cerrar sesión se olvida el rol: el próximo login lo vuelve a consultar.
     public void evict(String userEntraId) {
         cache.remove(userEntraId);
+    }
+
+    public record TecnicoContacto(Long id, String nombre, String email) {
+    }
+
+    public List<TecnicoContacto> buscarContactosTecnicos(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        String idsParam = ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+        try {
+            List<?> rows = restClient.get()
+                    .uri("/api/internal/tecnicos-contacto?ids={ids}", idsParam)
+                    .retrieve()
+                    .body(List.class);
+            if (rows == null) {
+                return List.of();
+            }
+            return rows.stream()
+                    .filter(Map.class::isInstance)
+                    .map(Map.class::cast)
+                    .map(m -> new TecnicoContacto(
+                            m.get("id") instanceof Number n ? n.longValue() : null,
+                            m.get("nombre") != null ? m.get("nombre").toString() : "Técnico",
+                            m.get("email") != null ? m.get("email").toString() : null))
+                    .filter(t -> t.email() != null && !t.email().isBlank())
+                    .toList();
+        } catch (RestClientException e) {
+            log.warn("No se pudieron consultar contactos de técnicos en ms-user: {}", e.getMessage());
+            return List.of();
+        }
     }
 
     private Optional<String> fetchRoleCode(String bearerToken) {

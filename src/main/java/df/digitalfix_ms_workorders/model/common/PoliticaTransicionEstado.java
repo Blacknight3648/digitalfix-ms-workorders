@@ -16,9 +16,9 @@ public final class PoliticaTransicionEstado {
 
     private static final Map<EstadoOrden, Set<EstadoOrden>> TRANSICIONES = Map.of(
             CREADA, Set.of(ASIGNADA, CANCELADA),
-            ASIGNADA, Set.of(EN_DESPLAZAMIENTO),
-            EN_DESPLAZAMIENTO, Set.of(EN_EJECUCION),
-            EN_EJECUCION, Set.of(CERRADA),
+            ASIGNADA, Set.of(EN_DESPLAZAMIENTO, CANCELADA),
+            EN_DESPLAZAMIENTO, Set.of(EN_EJECUCION, CANCELADA),
+            EN_EJECUCION, Set.of(CERRADA, CANCELADA),
             CERRADA, Set.of(),
             CANCELADA, Set.of()
     );

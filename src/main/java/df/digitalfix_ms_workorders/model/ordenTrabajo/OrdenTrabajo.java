@@ -35,7 +35,9 @@ import java.util.TreeMap;
 @Entity
 @Table(name = "ORDEN_TRABAJO", indexes = {
         @Index(name = "IDX_OT_ESTADO", columnList = "ESTADO_OT"),
-        @Index(name = "IDX_OT_CLIENTE", columnList = "ID_CLIENTE")
+        @Index(name = "IDX_OT_CLIENTE", columnList = "ID_CLIENTE"),
+        // Orden del listado paginado (más recientes primero) y filtro por rango de fechas.
+        @Index(name = "IDX_OT_FECHA_INGRESO", columnList = "FECHA_INGRESO_OT")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -99,6 +101,10 @@ public class OrdenTrabajo extends EntidadAuditable {
 
     public List<DetalleOtRepuesto> getDetallesRepuesto() {
         return Collections.unmodifiableList(detallesRepuesto);
+    }
+
+    public void asegurarEditable() {
+        verificarEditable();
     }
 
     public void actualizarObservaciones(String observaciones) {
@@ -200,9 +206,9 @@ public class OrdenTrabajo extends EntidadAuditable {
         return cantidades;
     }
 
-    /** Sólo una OT recién creada se puede borrar; después debe cancelarse o cerrarse. */
+    /** Sólo una OT recién creada o cancelada se puede eliminar. */
     public boolean esEliminable() {
-        return estado == EstadoOrden.CREADA;
+        return estado == EstadoOrden.CREADA || estado == EstadoOrden.CANCELADA;
     }
 
     /** Total calculado al vuelo; no se persiste porque dependería de los detalles (3FN). */

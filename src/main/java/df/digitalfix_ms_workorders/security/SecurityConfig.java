@@ -16,6 +16,10 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.core.annotation.Order;
 
 import java.util.List;
 import java.util.Set;
@@ -53,7 +57,34 @@ public class SecurityConfig {
     @Value("${AZURE_CLIENT_ID}")
     private String clientId;
 
+    // Clave compartida con el backend del Portal Cliente. Vacía = API externa cerrada.
+    @Value("${PORTAL_API_KEY:}")
+    private String portalApiKey;
+
+    @Value("${LOCAL_JWT_SECRET:DigitalFixLocalSecretKey2026ParaTecnicosYClientesMin32Chars!}")
+    private String localJwtSecret;
+
+    // API externa para el Portal Cliente (/api/externo/**): cadena propia, evaluada antes que la de
+    // Entra ID. Autentica con X-Portal-Api-Key (PortalApiKeyFilter) en vez de un JWT del tenant y
+    // solo expone lo que el portal necesita: servicios activos, ubicaciones, crear una OT y su
+    // seguimiento. El resto de la API sigue exigiendo un usuario de Entra ID con su rol.
     @Bean
+    @Order(1)
+    public SecurityFilterChain portalExternoSecurityFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/api/externo/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new PortalApiKeyFilter(portalApiKey), AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority(PortalApiKeyFilter.ROL))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(jsonSecurityErrorHandler)
+                        .accessDeniedHandler(jsonSecurityErrorHandler))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -63,8 +94,11 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        /** SWAGGER Y PREFLIGHT CORS */
+                        /** SWAGGER, PORTAL PÚBLICO Y PREFLIGHT CORS */
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/ordenes-trabajo", "/api/v1/public/ordenes-trabajo/seguimiento/**").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/public/ordenes-trabajo/seguimiento/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/ordenes-trabajo/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         /** ÓRDENES – consulta */
@@ -74,6 +108,10 @@ public class SecurityConfig {
                         /** ÓRDENES – crear y editar sus datos (el cliente, mientras la orden está CREADA) */
                         .requestMatchers(HttpMethod.POST, ORDER_ROOTS).hasAnyRole("ADMIN", "SUPERVISOR", "CLIENTE")
                         .requestMatchers(HttpMethod.PUT, ORDER_ITEMS).hasAnyRole("ADMIN", "SUPERVISOR", "CLIENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/ordenes-trabajo/*/estado", "/api/ordenes-trabajo/*/observaciones")
+                                .hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO")
+                        .requestMatchers(HttpMethod.POST, "/api/ordenes-trabajo/*/repuestos", "/api/ordenes-trabajo/*/tomar")
+                                .hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO")
 
                         /** ÓRDENES – operación: estado, técnico, cuadrilla, servicios, repuestos y borrado */
                         .requestMatchers(ORDERS).hasAnyRole("ADMIN", "SUPERVISOR")
@@ -86,8 +124,11 @@ public class SecurityConfig {
                                 "/api/cuadrillas/**", "/api/cuadrillas",
                                 "/api/proveedores/**", "/api/proveedores").hasAnyRole("ADMIN", "SUPERVISOR")
 
-                        /** UBICACIONES – regiones y comunas: catálogo de lectura para cualquier usuario autenticado */
-                        .requestMatchers(HttpMethod.GET, "/api/regiones", "/api/regiones/**").hasAuthority("SCOPE_access_as_user")
+                        /** UBICACIONES – regiones y comunas: catálogo de lectura público */
+                        .requestMatchers(HttpMethod.GET, "/api/regiones", "/api/regiones/**").permitAll()
+
+                        /** SERVICIOS – vitrina del portal de clientes: activos, sin token */
+                        .requestMatchers(catalogoActivoPublico("/api/servicios")).permitAll()
 
                         /** SERVICIOS – catálogo: lo consultan quienes crean u operan órdenes; lo mantiene SUPERADMIN */
                         .requestMatchers(HttpMethod.GET, "/api/servicios", "/api/servicios/**").hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO", "CLIENTE")
@@ -107,6 +148,15 @@ public class SecurityConfig {
                         .authenticationEntryPoint(jsonSecurityErrorHandler)
                         .accessDeniedHandler(jsonSecurityErrorHandler))
                 .build();
+    }
+
+    /**
+     * Vitrina del portal de clientes: GET de {@code path} con {@code soloActivos=true}, sin token.
+     * Sin ese parámetro (mantención, inactivos, bajo stock) la ruta sigue exigiendo rol.
+     */
+    private static RequestMatcher catalogoActivoPublico(String path) {
+        RequestMatcher get = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, path);
+        return request -> get.matches(request) && "true".equals(request.getParameter("soloActivos"));
     }
 
     // SUPERADMIN hereda los permisos de todos los roles del caso (misma
@@ -143,6 +193,13 @@ public class SecurityConfig {
 
         jwtDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefault(), issuerValidator, audienceValidator));
-        return jwtDecoder;
+
+        javax.crypto.spec.SecretKeySpec secretKey = new javax.crypto.spec.SecretKeySpec(
+                localJwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256");
+        NimbusJwtDecoder localDecoder = NimbusJwtDecoder.withSecretKey(secretKey).build();
+
+        return token -> token.startsWith("eyJhbGciOiJIUzI1Ni")
+                ? localDecoder.decode(token)
+                : jwtDecoder.decode(token);
     }
 }
