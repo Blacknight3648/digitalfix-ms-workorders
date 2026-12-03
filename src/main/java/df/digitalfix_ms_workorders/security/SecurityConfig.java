@@ -115,8 +115,8 @@ public class SecurityConfig {
                                 "/api/cuadrillas/**", "/api/cuadrillas",
                                 "/api/proveedores/**", "/api/proveedores").hasAnyRole("ADMIN", "SUPERVISOR")
 
-                        /** UBICACIONES – regiones y comunas: catálogo de lectura para cualquier usuario autenticado */
-                        .requestMatchers(HttpMethod.GET, "/api/regiones", "/api/regiones/**").hasAuthority("SCOPE_access_as_user")
+                        /** UBICACIONES – regiones y comunas: catálogo de lectura público */
+                        .requestMatchers(HttpMethod.GET, "/api/regiones", "/api/regiones/**").permitAll()
 
                         /** SERVICIOS – vitrina del portal de clientes: activos, sin token */
                         .requestMatchers(catalogoActivoPublico("/api/servicios")).permitAll()
