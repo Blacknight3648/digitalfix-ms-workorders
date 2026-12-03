@@ -35,7 +35,9 @@ import java.util.TreeMap;
 @Entity
 @Table(name = "ORDEN_TRABAJO", indexes = {
         @Index(name = "IDX_OT_ESTADO", columnList = "ESTADO_OT"),
-        @Index(name = "IDX_OT_CLIENTE", columnList = "ID_CLIENTE")
+        @Index(name = "IDX_OT_CLIENTE", columnList = "ID_CLIENTE"),
+        // Orden del listado paginado (más recientes primero) y filtro por rango de fechas.
+        @Index(name = "IDX_OT_FECHA_INGRESO", columnList = "FECHA_INGRESO_OT")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

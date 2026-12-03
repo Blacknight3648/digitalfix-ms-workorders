@@ -96,7 +96,10 @@ public class OrdenTrabajoEventosListener {
         atributos.put("status", evento.estado().name());
         atributos.put("serviceAddress", evento.direccion() != null ? evento.direccion() : SIN_DIRECCION);
         if (evento.nombreCuadrilla() != null) {
-            atributos.put("technicianName", "Cuadrilla " + evento.nombreCuadrilla());
+            String detalleCuadrilla = evento.tipo() == OrdenTrabajoEvento.Tipo.CUADRILLA_ASIGNADA
+                    ? "Cuadrilla " + evento.nombreCuadrilla() + " · Horario aproximado de llegada: entre 2 y 4 horas (bloque de atención en terreno)"
+                    : "Cuadrilla " + evento.nombreCuadrilla();
+            atributos.put("technicianName", detalleCuadrilla);
         }
         return WorkOrderNotificationEvent.builder()
                 .workOrderId(evento.idOrden())

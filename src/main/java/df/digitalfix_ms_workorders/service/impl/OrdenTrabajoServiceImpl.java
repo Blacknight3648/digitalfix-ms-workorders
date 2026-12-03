@@ -1,9 +1,11 @@
 package df.digitalfix_ms_workorders.service.impl;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.Cuadrilla.AsignarCuadrillaRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.ActualizarOrdenTrabajoRequest;
+import df.digitalfix_ms_workorders.dto.OrdenTrabajo.FiltroOrdenTrabajo;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoResponse;
 import df.digitalfix_ms_workorders.dto.Repuesto.DetalleRepuestoRequest;
@@ -22,12 +24,15 @@ import df.digitalfix_ms_workorders.model.servicios.Servicio;
 import df.digitalfix_ms_workorders.repository.ClienteRepository;
 import df.digitalfix_ms_workorders.repository.CuadrillaRepository;
 import df.digitalfix_ms_workorders.repository.OrdenTrabajoRepository;
+import df.digitalfix_ms_workorders.repository.OrdenTrabajoSpecs;
 import df.digitalfix_ms_workorders.repository.ProveedorRepository;
 import df.digitalfix_ms_workorders.service.OrdenTrabajoService;
 import df.digitalfix_ms_workorders.service.ServicioService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +41,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +61,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
+
+    // El id desempata órdenes ingresadas en el mismo instante: el orden de las páginas es estable.
+    private static final Sort MAS_RECIENTES_PRIMERO =
+            Sort.by(Sort.Direction.DESC, "fechaIngreso").and(Sort.by(Sort.Direction.DESC, "idOrdenTrabajo"));
 
     private final OrdenTrabajoRepository ordenTrabajoRepository;
     private final ClienteRepository clienteRepository;
@@ -80,18 +90,27 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
     }
 
     @Override
-    public List<OrdenTrabajoResponse> listar(EstadoOrden estado, Long idCliente) {
-        List<OrdenTrabajo> ordenes;
-        if (estado != null && idCliente != null) {
-            ordenes = ordenTrabajoRepository.findByEstadoAndCliente_IdCliente(estado, idCliente);
-        } else if (estado != null) {
-            ordenes = ordenTrabajoRepository.findByEstado(estado);
-        } else if (idCliente != null) {
-            ordenes = ordenTrabajoRepository.findByCliente_IdCliente(idCliente);
-        } else {
-            ordenes = ordenTrabajoRepository.findAll();
+    public PaginaResponse<OrdenTrabajoResponse> listar(FiltroOrdenTrabajo filtro, int pagina, int tamano) {
+        PageRequest solicitud = PageRequest.of(pagina, tamano, MAS_RECIENTES_PRIMERO);
+        return PaginaResponse.de(ordenTrabajoRepository.findAll(OrdenTrabajoSpecs.segun(filtro), solicitud),
+                OrdenTrabajoResponse::from);
+    }
+
+    @Override
+    public List<OrdenTrabajoResponse> listarDelCliente(Long idCliente) {
+        return ordenTrabajoRepository.findByCliente_IdClienteOrderByFechaIngresoDesc(idCliente).stream()
+                .map(OrdenTrabajoResponse::from)
+                .toList();
+    }
+
+    @Override
+    public Map<EstadoOrden, Long> contarPorEstado() {
+        Map<EstadoOrden, Long> conteo = new EnumMap<>(EstadoOrden.class);
+        for (EstadoOrden estado : EstadoOrden.values()) {
+            conteo.put(estado, 0L);
         }
-        return ordenes.stream().map(OrdenTrabajoResponse::from).toList();
+        ordenTrabajoRepository.contarPorEstado().forEach(c -> conteo.put(c.getEstado(), c.getTotal()));
+        return conteo;
     }
 
     @Override

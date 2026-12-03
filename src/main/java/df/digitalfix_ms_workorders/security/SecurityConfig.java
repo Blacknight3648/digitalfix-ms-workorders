@@ -16,6 +16,8 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.core.annotation.Order;
 
@@ -89,8 +91,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        /** SWAGGER Y PREFLIGHT CORS */
+                        /** SWAGGER, PORTAL PÚBLICO Y PREFLIGHT CORS */
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/ordenes-trabajo").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         /** ÓRDENES – consulta */
@@ -115,6 +118,9 @@ public class SecurityConfig {
                         /** UBICACIONES – regiones y comunas: catálogo de lectura para cualquier usuario autenticado */
                         .requestMatchers(HttpMethod.GET, "/api/regiones", "/api/regiones/**").hasAuthority("SCOPE_access_as_user")
 
+                        /** SERVICIOS – vitrina del portal de clientes: activos, sin token */
+                        .requestMatchers(catalogoActivoPublico("/api/servicios")).permitAll()
+
                         /** SERVICIOS – catálogo: lo consultan quienes crean u operan órdenes; lo mantiene SUPERADMIN */
                         .requestMatchers(HttpMethod.GET, "/api/servicios", "/api/servicios/**").hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO", "CLIENTE")
                         .requestMatchers("/api/servicios", "/api/servicios/**").hasRole("SUPERADMIN")
@@ -133,6 +139,15 @@ public class SecurityConfig {
                         .authenticationEntryPoint(jsonSecurityErrorHandler)
                         .accessDeniedHandler(jsonSecurityErrorHandler))
                 .build();
+    }
+
+    /**
+     * Vitrina del portal de clientes: GET de {@code path} con {@code soloActivos=true}, sin token.
+     * Sin ese parámetro (mantención, inactivos, bajo stock) la ruta sigue exigiendo rol.
+     */
+    private static RequestMatcher catalogoActivoPublico(String path) {
+        RequestMatcher get = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, path);
+        return request -> get.matches(request) && "true".equals(request.getParameter("soloActivos"));
     }
 
     // SUPERADMIN hereda los permisos de todos los roles del caso (misma

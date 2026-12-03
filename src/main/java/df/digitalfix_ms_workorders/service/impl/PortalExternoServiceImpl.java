@@ -87,9 +87,7 @@ public class PortalExternoServiceImpl implements PortalExternoService {
         return clienteRepository.findByRut_Numero(rutCliente.getNumero())
                 .map(cliente -> {
                     Map<Long, String> nombres = nombresServicios();
-                    return ordenTrabajoService.listar(null, cliente.getIdCliente()).stream()
-                            .sorted(Comparator.comparing(OrdenTrabajoResponse::fechaIngreso,
-                                    Comparator.nullsLast(Comparator.reverseOrder())))
+                    return ordenTrabajoService.listarDelCliente(cliente.getIdCliente()).stream()
                             .map(o -> seguimientoDe(o, nombres))
                             .toList();
                 })

@@ -1,9 +1,11 @@
 package df.digitalfix_ms_workorders.controller;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.Cuadrilla.AsignarCuadrillaRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.ActualizarOrdenTrabajoRequest;
+import df.digitalfix_ms_workorders.dto.OrdenTrabajo.FiltroOrdenTrabajo;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoResponse;
 import df.digitalfix_ms_workorders.dto.Repuesto.DetalleRepuestoRequest;
@@ -13,19 +15,27 @@ import df.digitalfix_ms_workorders.service.OrdenTrabajoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import java.time.LocalDate;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ordenes-trabajo")
 @RequiredArgsConstructor
 @Tag(name = "Órdenes de Trabajo", description = "Gestión del ciclo de vida técnico de cuadrillas en terreno, asignación de mano de obra y consumo de repuestos")
 public class OrdenTrabajoController {
+
+    static final long TAMANO_MAXIMO = 100;
 
     private final OrdenTrabajoService service;
 
@@ -36,11 +46,25 @@ public class OrdenTrabajoController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar órdenes de trabajo", description = "Consulta órdenes de trabajo, con soporte para filtrar por estado y/o por cliente.")
-    public ResponseEntity<List<OrdenTrabajoResponse>> listar(
+    @Operation(summary = "Listar órdenes de trabajo (paginado)",
+            description = "Una página de órdenes de trabajo, las más recientes primero. Filtros opcionales: estado, cliente, "
+                    + "texto (número de orden, cliente o servicio) y rango de fechas de ingreso. 'pagina' parte en 0.")
+    public ResponseEntity<PaginaResponse<OrdenTrabajoResponse>> listar(
             @RequestParam(required = false) EstadoOrden estado,
-            @RequestParam(required = false) Long idCliente) {
-        return ResponseEntity.ok(service.listar(estado, idCliente));
+            @RequestParam(required = false) Long idCliente,
+            @RequestParam(required = false) @Size(max = 100) String texto,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int pagina,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(TAMANO_MAXIMO) int tamano) {
+        FiltroOrdenTrabajo filtro = new FiltroOrdenTrabajo(estado, idCliente, texto, desde, hasta);
+        return ResponseEntity.ok(service.listar(filtro, pagina, tamano));
+    }
+
+    @GetMapping("/conteo-por-estado")
+    @Operation(summary = "Cantidad de órdenes por estado", description = "Totales de todas las órdenes de trabajo en cada estado, para los filtros rápidos.")
+    public ResponseEntity<Map<EstadoOrden, Long>> contarPorEstado() {
+        return ResponseEntity.ok(service.contarPorEstado());
     }
 
     @GetMapping("/{id}")

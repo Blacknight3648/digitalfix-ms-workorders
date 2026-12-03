@@ -1,6 +1,7 @@
 package df.digitalfix_ms_workorders.service.impl;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.ActualizarOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.OrdenServicioRequest;
@@ -18,13 +19,15 @@ import df.digitalfix_ms_workorders.repository.OrdenServicioRepository;
 import df.digitalfix_ms_workorders.service.OrdenServicioService;
 import df.digitalfix_ms_workorders.service.ServicioService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Objects;
 
 /**
@@ -54,18 +57,12 @@ public class OrdenServicioServiceImpl implements OrdenServicioService {
     }
 
     @Override
-    public List<OrdenServicioResponse> listar(EstadoOrden estado, Long idCliente) {
-        List<OrdenServicio> ordenes;
-        if (estado != null && idCliente != null) {
-            ordenes = ordenServicioRepository.findByEstadoAndCliente_IdCliente(estado, idCliente);
-        } else if (estado != null) {
-            ordenes = ordenServicioRepository.findByEstado(estado);
-        } else if (idCliente != null) {
-            ordenes = ordenServicioRepository.findByCliente_IdCliente(idCliente);
-        } else {
-            ordenes = ordenServicioRepository.findAll();
-        }
-        return ordenes.stream().map(OrdenServicioResponse::from).toList();
+    public PaginaResponse<OrdenServicioResponse> listar(EstadoOrden estado, Long idCliente, int pagina, int tamano) {
+        Specification<OrdenServicio> filtro = (root, query, cb) -> cb.and(
+                estado == null ? cb.conjunction() : cb.equal(root.get("estado"), estado),
+                idCliente == null ? cb.conjunction() : cb.equal(root.get("cliente").get("idCliente"), idCliente));
+        PageRequest solicitud = PageRequest.of(pagina, tamano, Sort.by(Sort.Direction.DESC, "idOrdenServicio"));
+        return PaginaResponse.de(ordenServicioRepository.findAll(filtro, solicitud), OrdenServicioResponse::from);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package df.digitalfix_ms_workorders.controller;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.ActualizarOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.OrdenServicioRequest;
@@ -11,13 +12,15 @@ import df.digitalfix_ms_workorders.service.OrdenServicioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/ordenes-servicio")
@@ -34,11 +37,14 @@ public class OrdenServicioController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar órdenes de servicio", description = "Retorna las órdenes de servicio, permitiendo filtrar opcionalmente por estado y/o cliente.")
-    public ResponseEntity<List<OrdenServicioResponse>> listar(
+    @Operation(summary = "Listar órdenes de servicio (paginado)",
+            description = "Una página de órdenes de servicio, las más recientes primero, filtrable por estado y/o cliente. 'pagina' parte en 0.")
+    public ResponseEntity<PaginaResponse<OrdenServicioResponse>> listar(
             @RequestParam(required = false) EstadoOrden estado,
-            @RequestParam(required = false) Long idCliente) {
-        return ResponseEntity.ok(service.listar(estado, idCliente));
+            @RequestParam(required = false) Long idCliente,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int pagina,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(OrdenTrabajoController.TAMANO_MAXIMO) int tamano) {
+        return ResponseEntity.ok(service.listar(estado, idCliente, pagina, tamano));
     }
 
     @GetMapping("/{id}")

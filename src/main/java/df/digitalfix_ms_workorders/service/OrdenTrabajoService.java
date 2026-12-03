@@ -1,9 +1,11 @@
 package df.digitalfix_ms_workorders.service;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.Cuadrilla.AsignarCuadrillaRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.ActualizarOrdenTrabajoRequest;
+import df.digitalfix_ms_workorders.dto.OrdenTrabajo.FiltroOrdenTrabajo;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoResponse;
 import df.digitalfix_ms_workorders.dto.Repuesto.DetalleRepuestoRequest;
@@ -11,6 +13,7 @@ import df.digitalfix_ms_workorders.dto.Tecnico.AsignarTecnicoRequest;
 import df.digitalfix_ms_workorders.enums.EstadoOrden;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Contrato de servicio para la orquestacion y gestion del ciclo de vida de Ordenes de Trabajo (OT).
@@ -19,7 +22,14 @@ public interface OrdenTrabajoService {
 
     OrdenTrabajoResponse crear(OrdenTrabajoRequest request);
 
-    List<OrdenTrabajoResponse> listar(EstadoOrden estado, Long idCliente);
+    /** Página {@code pagina} (desde 0) de las órdenes que cumplen el filtro, las más recientes primero. */
+    PaginaResponse<OrdenTrabajoResponse> listar(FiltroOrdenTrabajo filtro, int pagina, int tamano);
+
+    /** Todas las órdenes de un cliente, las más recientes primero (portal de clientes). */
+    List<OrdenTrabajoResponse> listarDelCliente(Long idCliente);
+
+    /** Cantidad de órdenes en cada estado (todos los estados, con 0 si no hay ninguna). */
+    Map<EstadoOrden, Long> contarPorEstado();
 
     OrdenTrabajoResponse buscarPorId(Long id);
 

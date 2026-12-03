@@ -1,6 +1,7 @@
 package df.digitalfix_ms_workorders.service;
 
 import df.digitalfix_ms_workorders.dto.CambioEstadoRequest;
+import df.digitalfix_ms_workorders.dto.PaginaResponse;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.ActualizarOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.DetalleOrdenServicioRequest;
 import df.digitalfix_ms_workorders.dto.OrdenServicio.OrdenServicioRequest;
@@ -17,7 +18,8 @@ public interface OrdenServicioService {
 
     OrdenServicioResponse crear(OrdenServicioRequest request);
 
-    List<OrdenServicioResponse> listar(EstadoOrden estado, Long idCliente);
+    /** Página {@code pagina} (desde 0) de las órdenes de servicio, las más recientes primero. */
+    PaginaResponse<OrdenServicioResponse> listar(EstadoOrden estado, Long idCliente, int pagina, int tamano);
 
     OrdenServicioResponse buscarPorId(Long id);
 
