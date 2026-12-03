@@ -23,4 +23,7 @@ public interface PortalExternoService {
 
     /** Seguimiento de una OT; 404 si no existe o no pertenece al RUT indicado. */
     SeguimientoOrdenResponse seguimiento(Long idOrdenTrabajo, String rut);
+
+    /** Seguimiento de una OT por su ID (usado tras validar token único de seguimiento). */
+    SeguimientoOrdenResponse seguimientoPorId(Long idOrdenTrabajo);
 }

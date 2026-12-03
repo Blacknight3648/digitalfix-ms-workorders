@@ -24,7 +24,7 @@ class OrdenTrabajoEventosListenerTest {
     void setUp() {
         publicador = mock(PublicadorEventosOrden.class);
         publicadorKafka = mock(PublicadorEventosKafka.class);
-        listener = new OrdenTrabajoEventosListener(publicador, publicadorKafka);
+        listener = new OrdenTrabajoEventosListener(publicador, publicadorKafka, null, null);
     }
 
     private static OrdenTrabajoEvento evento(OrdenTrabajoEvento.Tipo tipo, EstadoOrden estado) {

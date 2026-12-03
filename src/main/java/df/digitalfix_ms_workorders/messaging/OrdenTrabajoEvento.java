@@ -8,6 +8,7 @@ import df.digitalfix_ms_workorders.model.ordenTrabajo.OrdenTrabajo;
 
 import java.math.BigDecimal;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Evento de dominio de una orden de trabajo. Se arma dentro de la transacción (con las entidades
@@ -28,10 +29,31 @@ public record OrdenTrabajoEvento(
         BigDecimal total,
         Long idCuadrilla,
         String nombreCuadrilla,
-        Long idTecnicoLider
+        Long idTecnicoLider,
+        Set<Long> miembrosCuadrilla
 ) {
 
     public enum Tipo { CREADA, ESTADO_CAMBIADO, CUADRILLA_ASIGNADA }
+
+    public OrdenTrabajoEvento(
+            Tipo tipo,
+            Long idOrden,
+            EstadoOrden estado,
+            EstadoOrden estadoAnterior,
+            Long idCliente,
+            String clienteEmail,
+            String clienteNombre,
+            String clienteTelefono,
+            String direccion,
+            String observaciones,
+            BigDecimal total,
+            Long idCuadrilla,
+            String nombreCuadrilla,
+            Long idTecnicoLider
+    ) {
+        this(tipo, idOrden, estado, estadoAnterior, idCliente, clienteEmail, clienteNombre, clienteTelefono,
+                direccion, observaciones, total, idCuadrilla, nombreCuadrilla, idTecnicoLider, Set.of());
+    }
 
     public OrdenTrabajoEvento(
             Tipo tipo,
@@ -48,7 +70,7 @@ public record OrdenTrabajoEvento(
             Long idTecnicoLider
     ) {
         this(tipo, idOrden, estado, null, null, clienteEmail, clienteNombre, clienteTelefono,
-                direccion, observaciones, total, idCuadrilla, nombreCuadrilla, idTecnicoLider);
+                direccion, observaciones, total, idCuadrilla, nombreCuadrilla, idTecnicoLider, Set.of());
     }
 
     public static OrdenTrabajoEvento de(Tipo tipo, OrdenTrabajo orden) {
@@ -65,6 +87,7 @@ public record OrdenTrabajoEvento(
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElse(null);
+        Set<Long> miembros = cuadrilla != null ? Set.copyOf(cuadrilla.getMiembros()) : Set.of();
         return new OrdenTrabajoEvento(
                 tipo,
                 orden.getIdOrdenTrabajo(),
@@ -79,7 +102,8 @@ public record OrdenTrabajoEvento(
                 orden.getTotalManoObra(),
                 cuadrilla != null ? cuadrilla.getIdCuadrilla() : null,
                 cuadrilla != null ? cuadrilla.getNombre() : null,
-                idTecnico
+                idTecnico,
+                miembros
         );
     }
 }

@@ -97,7 +97,7 @@ class OrdenTrabajoServiceEventTest {
         when(cuadrillaRepository.findByIdConBloqueo(7L))
                 .thenReturn(Optional.of(new Cuadrilla("Cuadrilla Sur", 70L, Set.of(77L))));
 
-        OrdenTrabajoEventosListener listener = new OrdenTrabajoEventosListener(publicador, publicadorKafka);
+        OrdenTrabajoEventosListener listener = new OrdenTrabajoEventosListener(publicador, publicadorKafka, null, null);
         doAnswer(inv -> {
             Object ev = inv.getArgument(0);
             if (ev instanceof OrdenTrabajoEvento ote) {
@@ -135,7 +135,8 @@ class OrdenTrabajoServiceEventTest {
     void asignarCuadrillaPublicaNotificacionYDespacho() {
         service.asignarCuadrilla(ID_ORDEN, new AsignarCuadrillaRequest(7L));
 
-        ArgumentCaptor<WorkOrderNotificationEvent> emailCaptor = ArgumentCaptor.forClass(WorkOrderNotificationEvent.class);
+        ArgumentCaptor<WorkOrderNotificationEvent> emailCaptor = ArgumentCaptor
+                .forClass(WorkOrderNotificationEvent.class);
         verify(publicador).publicarNotificacionCliente(emailCaptor.capture());
         assertEquals(ID_ORDEN, emailCaptor.getValue().getWorkOrderId());
 

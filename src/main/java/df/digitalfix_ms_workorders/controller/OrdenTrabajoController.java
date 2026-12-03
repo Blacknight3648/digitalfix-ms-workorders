@@ -24,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -130,6 +132,31 @@ public class OrdenTrabajoController {
     public ResponseEntity<OrdenTrabajoResponse> quitarRepuesto(
             @PathVariable @Positive Long id, @PathVariable @Positive Long idDetalle) {
         return ResponseEntity.ok(service.quitarRepuesto(id, idDetalle));
+    }
+
+    @PostMapping("/{id}/tomar")
+    @Operation(summary = "Tomar orden de trabajo disponible", description = "Permite a un técnico tomar una orden CREADA asignándola a su cuadrilla disponible o a sí mismo.")
+    public ResponseEntity<OrdenTrabajoResponse> tomarTrabajo(
+            @PathVariable @Positive Long id,
+            @RequestBody(required = false) Map<String, Long> body,
+            @AuthenticationPrincipal Jwt jwt) {
+        Long idTecnico = body != null ? body.get("idTecnico") : null;
+        if (idTecnico == null && jwt != null) {
+            Object claim = jwt.getClaim("userId");
+            if (claim instanceof Number n) {
+                idTecnico = n.longValue();
+            }
+        }
+        return ResponseEntity.ok(service.tomarTrabajo(id, idTecnico));
+    }
+
+    @PostMapping("/{id}/reenviar-confirmacion")
+    @Operation(summary = "Reenviar correo de confirmación de orden", description = "Opcionalmente actualiza el correo del cliente y reenvía la confirmación con el link de seguimiento.")
+    public ResponseEntity<OrdenTrabajoResponse> reenviarConfirmacion(
+            @PathVariable @Positive Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String email = body != null ? body.get("email") : null;
+        return ResponseEntity.ok(service.reenviarConfirmacion(id, email));
     }
 
     @DeleteMapping("/{id}")

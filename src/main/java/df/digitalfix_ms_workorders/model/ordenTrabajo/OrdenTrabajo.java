@@ -103,6 +103,10 @@ public class OrdenTrabajo extends EntidadAuditable {
         return Collections.unmodifiableList(detallesRepuesto);
     }
 
+    public void asegurarEditable() {
+        verificarEditable();
+    }
+
     public void actualizarObservaciones(String observaciones) {
         verificarEditable();
         this.observaciones = SanitizadorTexto.textoMultilinea(observaciones);
@@ -202,9 +206,9 @@ public class OrdenTrabajo extends EntidadAuditable {
         return cantidades;
     }
 
-    /** Sólo una OT recién creada se puede borrar; después debe cancelarse o cerrarse. */
+    /** Sólo una OT recién creada o cancelada se puede eliminar. */
     public boolean esEliminable() {
-        return estado == EstadoOrden.CREADA;
+        return estado == EstadoOrden.CREADA || estado == EstadoOrden.CANCELADA;
     }
 
     /** Total calculado al vuelo; no se persiste porque dependería de los detalles (3FN). */

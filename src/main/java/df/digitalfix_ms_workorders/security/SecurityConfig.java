@@ -61,6 +61,9 @@ public class SecurityConfig {
     @Value("${PORTAL_API_KEY:}")
     private String portalApiKey;
 
+    @Value("${LOCAL_JWT_SECRET:DigitalFixLocalSecretKey2026ParaTecnicosYClientesMin32Chars!}")
+    private String localJwtSecret;
+
     // API externa para el Portal Cliente (/api/externo/**): cadena propia, evaluada antes que la de
     // Entra ID. Autentica con X-Portal-Api-Key (PortalApiKeyFilter) en vez de un JWT del tenant y
     // solo expone lo que el portal necesita: servicios activos, ubicaciones, crear una OT y su
@@ -93,7 +96,9 @@ public class SecurityConfig {
 
                         /** SWAGGER, PORTAL PÚBLICO Y PREFLIGHT CORS */
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/public/ordenes-trabajo").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/ordenes-trabajo", "/api/v1/public/ordenes-trabajo/seguimiento/**").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/public/ordenes-trabajo/seguimiento/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/ordenes-trabajo/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         /** ÓRDENES – consulta */
@@ -103,6 +108,10 @@ public class SecurityConfig {
                         /** ÓRDENES – crear y editar sus datos (el cliente, mientras la orden está CREADA) */
                         .requestMatchers(HttpMethod.POST, ORDER_ROOTS).hasAnyRole("ADMIN", "SUPERVISOR", "CLIENTE")
                         .requestMatchers(HttpMethod.PUT, ORDER_ITEMS).hasAnyRole("ADMIN", "SUPERVISOR", "CLIENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/ordenes-trabajo/*/estado", "/api/ordenes-trabajo/*/observaciones")
+                                .hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO")
+                        .requestMatchers(HttpMethod.POST, "/api/ordenes-trabajo/*/repuestos", "/api/ordenes-trabajo/*/tomar")
+                                .hasAnyRole("ADMIN", "SUPERVISOR", "TECNICO")
 
                         /** ÓRDENES – operación: estado, técnico, cuadrilla, servicios, repuestos y borrado */
                         .requestMatchers(ORDERS).hasAnyRole("ADMIN", "SUPERVISOR")
@@ -184,6 +193,13 @@ public class SecurityConfig {
 
         jwtDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefault(), issuerValidator, audienceValidator));
-        return jwtDecoder;
+
+        javax.crypto.spec.SecretKeySpec secretKey = new javax.crypto.spec.SecretKeySpec(
+                localJwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256");
+        NimbusJwtDecoder localDecoder = NimbusJwtDecoder.withSecretKey(secretKey).build();
+
+        return token -> token.startsWith("eyJhbGciOiJIUzI1Ni")
+                ? localDecoder.decode(token)
+                : jwtDecoder.decode(token);
     }
 }

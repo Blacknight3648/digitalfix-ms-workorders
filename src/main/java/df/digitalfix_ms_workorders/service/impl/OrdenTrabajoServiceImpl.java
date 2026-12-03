@@ -10,6 +10,7 @@ import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoRequest;
 import df.digitalfix_ms_workorders.dto.OrdenTrabajo.OrdenTrabajoResponse;
 import df.digitalfix_ms_workorders.dto.Repuesto.DetalleRepuestoRequest;
 import df.digitalfix_ms_workorders.dto.Tecnico.AsignarTecnicoRequest;
+import df.digitalfix_ms_workorders.enums.EstadoCuadrilla;
 import df.digitalfix_ms_workorders.enums.EstadoOrden;
 import df.digitalfix_ms_workorders.integration.catalogo.InventarioRepuestos;
 import df.digitalfix_ms_workorders.messaging.OrdenTrabajoEvento;
@@ -21,7 +22,10 @@ import df.digitalfix_ms_workorders.model.ordenTrabajo.DetalleOtRepuesto;
 import df.digitalfix_ms_workorders.model.ordenTrabajo.OrdenTrabajo;
 import df.digitalfix_ms_workorders.model.proveedores.Proveedor;
 import df.digitalfix_ms_workorders.model.servicios.Servicio;
+import df.digitalfix_ms_workorders.model.ubicacion.Comuna;
+import df.digitalfix_ms_workorders.model.ubicacion.Direccion;
 import df.digitalfix_ms_workorders.repository.ClienteRepository;
+import df.digitalfix_ms_workorders.repository.ComunaRepository;
 import df.digitalfix_ms_workorders.repository.CuadrillaRepository;
 import df.digitalfix_ms_workorders.repository.OrdenTrabajoRepository;
 import df.digitalfix_ms_workorders.repository.OrdenTrabajoSpecs;
@@ -68,6 +72,7 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 
     private final OrdenTrabajoRepository ordenTrabajoRepository;
     private final ClienteRepository clienteRepository;
+    private final ComunaRepository comunaRepository;
     private final ProveedorRepository proveedorRepository;
     private final CuadrillaRepository cuadrillaRepository;
     private final ServicioService servicioService;
@@ -122,7 +127,35 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
     @Transactional
     public OrdenTrabajoResponse actualizar(Long id, ActualizarOrdenTrabajoRequest request) {
         OrdenTrabajo orden = obtener(id);
-        orden.actualizarObservaciones(request.observaciones());
+        orden.asegurarEditable();
+        if (request.observaciones() != null) {
+            orden.actualizarObservaciones(request.observaciones());
+        }
+        Cliente cliente = orden.getCliente();
+        String nuevoEmail = (request.emailCliente() != null && !request.emailCliente().isBlank())
+                ? request.emailCliente().trim()
+                : cliente.getEmail();
+        String nuevoTelefono = (request.telefonoCliente() != null && !request.telefonoCliente().isBlank())
+                ? request.telefonoCliente().trim()
+                : cliente.getTelefono();
+        if (!nuevoEmail.equals(cliente.getEmail()) || !nuevoTelefono.equals(cliente.getTelefono())) {
+            cliente.actualizarContacto(nuevoTelefono, cliente.getTelefonoSecundario(), nuevoEmail);
+        }
+        if (request.direccionTexto() != null && !request.direccionTexto().isBlank()) {
+            String raw = request.direccionTexto().trim();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)\\s+(\\d+[A-Za-z0-9-]*)$").matcher(raw);
+            String calle = m.matches() ? m.group(1).trim() : raw;
+            String numero = m.matches() ? m.group(2) : "S/N";
+            Direccion dirActual = cliente.getDireccion();
+            Comuna comuna = request.idComuna() != null
+                    ? comunaRepository.findById(request.idComuna()).orElse(dirActual != null ? dirActual.getComuna() : null)
+                    : (dirActual != null ? dirActual.getComuna() : null);
+            if (dirActual != null && comuna != null) {
+                dirActual.actualizar(comuna, calle, numero, dirActual.getDetalle(), dirActual.getReferencia(), dirActual.getCodigoPostal());
+            } else if (comuna != null) {
+                cliente.asignarDireccion(new Direccion(comuna, calle, numero, null, null, null));
+            }
+        }
         return guardar(orden);
     }
 
@@ -136,6 +169,8 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
         OrdenTrabajoResponse respuesta = guardar(orden);
         if (!stockYaDescontado && orden.stockComprometido()) {
             descontarStock(orden, orden.cantidadesPorRepuesto());
+        } else if (stockYaDescontado && request.estado() == EstadoOrden.CANCELADA) {
+            devolverStock(orden, orden.cantidadesPorRepuesto());
         }
         eventos.publishEvent(OrdenTrabajoEvento.de(OrdenTrabajoEvento.Tipo.ESTADO_CAMBIADO, orden, estadoAnterior));
         return respuesta;
@@ -234,6 +269,60 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
                     "Solo se puede eliminar una orden en estado CREADA; en otro caso debe cancelarse o cerrarse");
         }
         ordenTrabajoRepository.delete(orden);
+    }
+
+    @Override
+    @Transactional
+    public OrdenTrabajoResponse reenviarConfirmacion(Long id, String emailDestino) {
+        OrdenTrabajo orden = obtener(id);
+        Cliente cliente = orden.getCliente();
+        if (emailDestino != null && !emailDestino.isBlank()) {
+            cliente.actualizarContacto(cliente.getTelefono(), cliente.getTelefonoSecundario(), emailDestino.trim());
+        }
+        OrdenTrabajo guardada = ordenTrabajoRepository.saveAndFlush(orden);
+        OrdenTrabajoEvento.Tipo tipo = guardada.getEstado() == EstadoOrden.CREADA
+                ? OrdenTrabajoEvento.Tipo.CREADA
+                : OrdenTrabajoEvento.Tipo.ESTADO_CAMBIADO;
+        eventos.publishEvent(OrdenTrabajoEvento.de(tipo, guardada, guardada.getEstado()));
+        return OrdenTrabajoResponse.from(guardada);
+    }
+
+    @Override
+    @Transactional
+    public OrdenTrabajoResponse tomarTrabajo(Long id, Long idTecnico) {
+        if (idTecnico == null || idTecnico <= 0) {
+            throw new DatoInvalidoException("Se requiere el identificador del técnico para tomar el trabajo.");
+        }
+        OrdenTrabajo orden = obtener(id);
+        if (orden.getEstado() != EstadoOrden.CREADA || orden.getCuadrilla() != null) {
+            throw new OperacionNoPermitidaException("Esta orden ya fue tomada o asignada a una cuadrilla.");
+        }
+        EstadoOrden estadoAnterior = orden.getEstado();
+        boolean stockYaDescontado = orden.stockComprometido();
+
+        Cuadrilla cuadrillaDelTecnico = cuadrillaRepository.findByEstado(EstadoCuadrilla.DISPONIBLE).stream()
+                .filter(c -> idTecnico.equals(c.getIdTecnicoLider()) || c.getMiembros().contains(idTecnico))
+                .findFirst()
+                .orElse(null);
+
+        if (cuadrillaDelTecnico != null) {
+            orden.asignarCuadrilla(cuadrillaDelTecnico);
+            OrdenTrabajoResponse respuesta = guardar(orden);
+            if (!stockYaDescontado) {
+                descontarStock(orden, orden.cantidadesPorRepuesto());
+            }
+            eventos.publishEvent(OrdenTrabajoEvento.de(OrdenTrabajoEvento.Tipo.CUADRILLA_ASIGNADA, orden, estadoAnterior));
+            return respuesta;
+        }
+
+        orden.getDetallesServicio().forEach(d -> orden.asignarTecnico(d.getIdDetalleOtServicio(), idTecnico));
+        orden.cambiarEstado(EstadoOrden.ASIGNADA);
+        OrdenTrabajoResponse respuesta = guardar(orden);
+        if (!stockYaDescontado && orden.stockComprometido()) {
+            descontarStock(orden, orden.cantidadesPorRepuesto());
+        }
+        eventos.publishEvent(OrdenTrabajoEvento.de(OrdenTrabajoEvento.Tipo.ESTADO_CAMBIADO, orden, estadoAnterior));
+        return respuesta;
     }
 
     private void descontarStock(OrdenTrabajo orden, Map<Long, Integer> cantidades) {

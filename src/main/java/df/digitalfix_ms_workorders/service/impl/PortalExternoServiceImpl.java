@@ -105,6 +105,12 @@ public class PortalExternoServiceImpl implements PortalExternoService {
         return seguimientoDe(orden, nombresServicios());
     }
 
+    @Override
+    public SeguimientoOrdenResponse seguimientoPorId(Long idOrdenTrabajo) {
+        OrdenTrabajoResponse orden = ordenTrabajoService.buscarPorId(idOrdenTrabajo);
+        return seguimientoDe(orden, nombresServicios());
+    }
+
     // ---------------------------------------------------------------------
 
     private Long obtenerOCrearCliente(OrdenPortalRequest request) {
@@ -195,6 +201,12 @@ public class PortalExternoServiceImpl implements PortalExternoService {
                 orden.fechaActualizacionEstado(),
                 orden.fechaCierre(),
                 orden.cuadrilla() != null ? orden.cuadrilla().nombre() : null,
+                orden.cuadrilla() != null ? String.valueOf(orden.cuadrilla().estado()) : null,
+                orden.cliente() != null ? orden.cliente().nombreCompleto() : null,
+                orden.cliente() != null ? orden.cliente().rut() : null,
+                orden.cliente() != null ? orden.cliente().email() : null,
+                orden.cliente() != null ? orden.cliente().telefono() : null,
+                orden.cliente() != null ? orden.cliente().direccion() : null,
                 hitos,
                 orden.servicios().stream().map(aServicio).toList(),
                 orden.totalManoObra());

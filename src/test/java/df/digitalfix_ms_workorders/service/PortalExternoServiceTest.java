@@ -108,7 +108,7 @@ class PortalExternoServiceTest {
     private static OrdenTrabajoResponse orden(EstadoOrden estado) {
         return new OrdenTrabajoResponse(
                 42L,
-                new OrdenTrabajoResponse.ClienteResumen(1L, "12.345.678-5", "Juan Pérez"),
+                new OrdenTrabajoResponse.ClienteResumen(1L, "12.345.678-5", "Juan Pérez", null, null, null),
                 null,
                 estado,
                 "nota interna",

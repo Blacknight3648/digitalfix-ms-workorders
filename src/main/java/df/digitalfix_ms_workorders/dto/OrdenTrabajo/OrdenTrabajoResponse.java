@@ -28,10 +28,18 @@ public record OrdenTrabajoResponse(
         BigDecimal totalManoObra
 ) {
 
-    public record ClienteResumen(Long idCliente, String rut, String nombreCompleto) {
+    public record ClienteResumen(Long idCliente, String rut, String nombreCompleto,
+                                 String email, String telefono, String direccion) {
 
         static ClienteResumen from(Cliente cliente) {
-            return new ClienteResumen(cliente.getIdCliente(), cliente.getRut().formateado(), cliente.getNombreCompleto());
+            String dir = cliente.getDireccion() != null ? cliente.getDireccion().textoCompleto() : null;
+            return new ClienteResumen(
+                    cliente.getIdCliente(),
+                    cliente.getRut().formateado(),
+                    cliente.getNombreCompleto(),
+                    cliente.getEmail(),
+                    cliente.getTelefono(),
+                    dir);
         }
     }
 

@@ -50,4 +50,8 @@ public interface OrdenTrabajoService {
     OrdenTrabajoResponse quitarRepuesto(Long id, Long idDetalleRepuesto);
 
     void eliminar(Long id);
+
+    OrdenTrabajoResponse reenviarConfirmacion(Long id, String emailDestino);
+
+    OrdenTrabajoResponse tomarTrabajo(Long id, Long idTecnico);
 }

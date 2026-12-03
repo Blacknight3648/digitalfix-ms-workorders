@@ -17,6 +17,12 @@ public record SeguimientoOrdenResponse(
         LocalDateTime fechaActualizacionEstado,
         LocalDateTime fechaCierre,
         String cuadrilla,
+        String cuadrillaEstado,
+        String clienteNombre,
+        String clienteRut,
+        String clienteEmail,
+        String clienteTelefono,
+        String direccion,
         List<Hito> hitos,
         List<ServicioContratado> servicios,
         BigDecimal totalManoObra
