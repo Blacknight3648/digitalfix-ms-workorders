@@ -39,7 +39,7 @@ public class ClienteServiceImpl implements ClienteService {
 
         Cliente cliente = new Cliente(
                 rut,
-                request.nombre(),
+                request.nombre() != null ? request.nombre().trim().toUpperCase(java.util.Locale.ROOT) : null,
                 request.telefono(),
                 request.telefonoSecundario(),
                 request.email(),
